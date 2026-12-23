@@ -4,7 +4,7 @@
 
 **Live:** [https://spli7.vercel.app](https://spli7.vercel.app)
 
-**Cloudflare version:** [spl1t](https://github.com/t0ma5/spl1t) is a separate port to Cloudflare Pages and D1, still in progress. This repository stays on Vercel and Turso.
+**Cloudflare version:** [spl1t](https://github.com/t0ma5/spl1t) is a separate version for Cloudflare Pages and D1, live at [split.boxtaiwan.com](https://split.boxtaiwan.com) with its own database. This repository stays on Vercel and Turso.
 
 Do **not** host _this_ code on **Cloudflare Workers Free**, where CPU is capped at **10 ms** per request. Rendering its pages on the server (OpenNext) measured ~23–90 ms (cold ~700 ms), so two people opening a group at once exceeded the limit. spl1t avoids that with static pages and a much lighter API. This app runs on **Vercel Hobby**: 300 s per request, 4 CPU-hours a month.
 
