@@ -1,5 +1,5 @@
 {
-  "regions": ["dub1"],
+  "regions": ["arn1"],
   "crons": [
     {
       "path": "/api/cron/recurring",

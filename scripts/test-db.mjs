@@ -65,9 +65,11 @@ async function create() {
     return writeEnv()
   }
   const source = liveDbName()
+  // A copy can only be seeded inside its source's group (region).
+  const { database: live } = await api('GET', `/databases/${source}`)
   const { database } = await api('POST', '/databases', {
     name: TEST_DB,
-    group: 'default',
+    group: live.group,
     seed: { type: 'database', name: source },
   })
   console.log(`created ${TEST_DB} from ${source} (${database.Hostname})`)
