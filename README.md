@@ -4,7 +4,9 @@
 
 **Live:** [https://spli7.vercel.app](https://spli7.vercel.app)
 
-Do **not** host this app on **Cloudflare Workers Free**, CPU capped at **10 ms** per request. OpenNext SSR for this app measured ~23–90 ms (cold ~700 ms), so two people opening a group at once exceeded resource limits. CF Workers Paid (~$5/month) raises the CPU cap. This fork uses **Vercel Hobby** 300 s duration, 4 CPU-hours/month.
+**Cloudflare version:** [spl1t](https://github.com/t0ma5/spl1t) is a separate port to Cloudflare Pages and D1, still in progress. This repository stays on Vercel and Turso.
+
+Do **not** host _this_ code on **Cloudflare Workers Free**, where CPU is capped at **10 ms** per request. Rendering its pages on the server (OpenNext) measured ~23–90 ms (cold ~700 ms), so two people opening a group at once exceeded the limit. spl1t avoids that with static pages and a much lighter API. This app runs on **Vercel Hobby**: 300 s per request, 4 CPU-hours a month.
 
 ## Features
 
@@ -29,7 +31,7 @@ Legend: 🟢 from original [Spliit](https://github.com/spliit-app/spliit) · �
 - [x] 🔴 Math expressions in the amount field
 - [x] 🔴 Even-split cent remainder (no missing cents)
 - [x] 🔴 Group default split mode
-- [x] 🔴 Optional group PIN (server-enforced HTTP-only cookie; PBKDF2; rate limited)
+- [x] 🔴 Optional group PIN, 6–8 digits (server-enforced HTTP-only cookie; PBKDF2; rate limited)
 - [x] 🔴 Share group via QR code
 - [x] 🔴 Soft-delete / restore groups (30-day grace) + **24-month inactivity expiry**
 - [x] 🔴 Security headers, CSV formula escape, Zod input caps, expense date bounds
@@ -72,9 +74,9 @@ Legend: 🟢 from original [Spliit](https://github.com/spliit-app/spliit) · �
 - Concurrent edits use an integer `version` column and retry on conflict (not last-write-wins KV).
 - Expense lists and activity history page with **keyset cursors** (`expense_date`/`created_at`/`id`, not `OFFSET`). Adding or editing one expense writes only that row (plus an activity), not the whole group. Stats still read every expense but skip documents and recurring links.
 - **Balance ledger** (migration `0006`): each paid-for row stores its exact `owed` amount (the same largest-remainder split as `getBalances`), and `participant_balances` keeps per-participant `paid`/`owed` sums, rebuilt in the same transaction as every expense write. The balances page and the cross-group balance on `/groups` read one row per participant instead of loading the whole expense history. Groups written before `0006` have `balances_ready = 0`: their first balance read sums in memory as before, then fills the ledger after the response (skipped if the group changed meanwhile). Backups leave the derived table out; `restore-db.mjs` resets `balances_ready` so restored groups refill.
-- Optional group PIN is hashed with PBKDF2, never returned to clients, and enforced on tRPC + export routes via an HTTP-only cookie (`PIN_SECRET`).
+- Optional group PIN is hashed with PBKDF2, never returned to clients, and enforced on tRPC + export routes via an HTTP-only cookie (`PIN_SECRET`). A new PIN needs 6 to 8 digits; groups that still have an older PIN of 4 or 5 digits can be unlocked with it.
 - Groups track `lastActivityAt` on mutations and `lastSeenAt` on reads. After **24 months** without either, cleanup soft-deletes them; soft-deleted groups can be restored for **30 days**, then are hard-deleted.
-- Cron (Bearer `CRON_SECRET`): `GET/POST /api/cron/cleanup-groups`, `/api/cron/recurring`, `/api/cron/backup`. Vercel Cron runs cleanup + recurring daily. Legacy KV import (`/api/cron/migrate-kv`) returns 410.
+- Cron (Bearer `CRON_SECRET`): `GET/POST /api/cron/cleanup-groups`, `/api/cron/recurring`, `/api/cron/backup`. Vercel Cron runs all three daily. Legacy KV import (`/api/cron/migrate-kv`) returns 410.
 - Generated recurring copies do not count as activity, so an abandoned group with a recurring expense still expires.
 - Expense search uses a `search_text` column lowercased in JavaScript (SQLite `LOWER()` only folds ASCII). After migration `0004`, run `node --env-file=.env.local scripts/backfill-search-text.mjs` once.
 - Rate limits: PIN guesses per address and per group, group creation 30/hour and imports 10/hour per address, receipt uploads 60/hour per address, 200 per group and 700 in total in 30 days.
@@ -120,7 +122,7 @@ In **Settings → Participants**, open **Payment details** under a person and ad
 
 ## Test database
 
-A Turso copy of live data for clicking through changes and running new migrations before they touch production.
+A Turso copy of live data for clicking through changes and running new migrations before they touch production. It is created in the same Turso group, so the same region, as the live database.
 
 ```bash
 npm run testdb -- create    # copy live into spli7-test, write .env.testdb.local
@@ -274,8 +276,11 @@ GitHub and Vercel are **not** linked by default. Treat them as two separate acti
 
 Requires **Node.js 22+**.
 
+To set up a new deployment, create the Turso database in the region that `vercel.json` names (Stockholm, see "Ops notes"):
+
 ```bash
-npx turso db create spli7
+npx turso group create stockholm --location aws-eu-north-1
+npx turso db create spli7 --group stockholm
 npx turso db show spli7 --url
 npx turso db tokens create spli7
 npm run db:migrate:remote
