@@ -5,7 +5,7 @@ import { Receipt } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
 /**
- * Receipt scanning is disabled on the Cloudflare D1 deploy.
+ * Receipt scanning is not part of this app.
  * Kept as a no-op so expense pages compile when the feature flag is off.
  */
 export function CreateFromReceiptButton() {

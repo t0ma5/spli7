@@ -649,8 +649,8 @@ async function runChunks(db: SqlDatabase, stmts: SqlStatement[]) {
   }
 }
 
-/** D1 allows at most 100 bound parameters per statement. */
-const D1_MAX_BOUND_PARAMETERS = 100
+/** Ids in one IN (...) list; a longer list is read in parts. */
+const MAX_BOUND_PARAMETERS = 100
 
 type ActivityRow = {
   id: string
@@ -669,7 +669,7 @@ async function selectWhereIdIn<T>(
   extraBinds: unknown[] = [],
 ): Promise<T[]> {
   if (ids.length === 0) return []
-  const chunkSize = Math.max(1, D1_MAX_BOUND_PARAMETERS - extraBinds.length)
+  const chunkSize = Math.max(1, MAX_BOUND_PARAMETERS - extraBinds.length)
   const out: T[] = []
   for (let i = 0; i < ids.length; i += chunkSize) {
     const chunk = ids.slice(i, i + chunkSize)

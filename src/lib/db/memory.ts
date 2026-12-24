@@ -311,7 +311,7 @@ export function createMemoryRepository(
       const version = expectedVersion + 1
       group = { ...group, expenses: resolveTags(group.id, group.expenses) }
       if (previous) {
-        // Patch the stored rows, like D1 does: `previous` may be a meta-only
+        // Patch the stored rows, like the SQL does: `previous` may be a meta-only
         // snapshot with empty expense and activity lists.
         const patched = applyGroupChildPatch(
           clone(existing),

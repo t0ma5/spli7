@@ -131,7 +131,7 @@ export function diffGroupChildren(
   }
 }
 
-/** Apply a child-row diff to a snapshot. Used by the memory repo to match D1. */
+/** Apply a child-row diff to a snapshot. Used by the memory repo to match the SQL one. */
 export function applyGroupChildPatch(
   previous: GroupDocument,
   patch: GroupChildPatch,

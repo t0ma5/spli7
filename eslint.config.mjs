@@ -13,7 +13,6 @@ const eslintConfig = defineConfig([
     '.claude/**',
     'tmp396/**',
     'tmp-pages-bind/**',
-    'prisma.legacy/**',
     'migrations/**',
   ]),
   {

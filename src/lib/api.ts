@@ -1255,9 +1255,7 @@ export async function getGroupExpenses(
     untagged?: boolean
   },
 ) {
-  if (await materializeDueRecurringExpenses(groupId)) {
-    // reloaded below
-  }
+  await materializeDueRecurringExpenses(groupId)
   const group = await getRepository().getMeta(groupId)
   if (!group || group.deletedAt) return []
   touchLastSeen(groupId)

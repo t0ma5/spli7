@@ -46,7 +46,7 @@ export async function hashGroupPin(
   return hashGroupPinWithSalt(pin, `spli7-pin:${groupId}`)
 }
 
-/** Legacy SHA-256 used before the D1/PIN hardening. */
+/** Legacy SHA-256 used before the PIN hardening. */
 export async function hashGroupPinLegacy(
   pin: string,
   groupId: string,
