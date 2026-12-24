@@ -3,6 +3,19 @@ jest.mock('nanoid', () => {
   return { nanoid: () => `doc${String(++n).padStart(18, '0')}` }
 })
 
+const mockCookies = new Map<string, string>()
+jest.mock('server-only', () => ({}), { virtual: true })
+jest.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = mockCookies.get(name)
+      return value === undefined ? undefined : { name, value }
+    },
+    set: (name: string, value: string) => mockCookies.set(name, value),
+  }),
+}))
+
 import {
   cleanupExpiredGroups,
   createExpense,
@@ -12,6 +25,7 @@ import {
   getGroupForExport,
   softDeleteGroup,
   updateExpense,
+  updateGroup,
 } from '@/lib/api'
 import { setRepositoryForTests } from '@/lib/db'
 import { createMemoryRepository } from '@/lib/db/memory'
@@ -21,6 +35,7 @@ import {
   isGroupDocumentUrl,
   sniffImageType,
 } from '@/lib/documents'
+import { canReadGroup, setUnlockCookie } from '@/lib/group-access'
 import { groupImportSchema } from '@/lib/schemas'
 import * as blob from '@vercel/blob'
 
@@ -72,6 +87,7 @@ describe('receipt photos', () => {
   beforeEach(() => {
     process.env.BLOB_READ_WRITE_TOKEN = 'test'
     __store.clear()
+    mockCookies.clear()
     setRepositoryForTests(createMemoryRepository())
   })
   afterEach(() => {
@@ -153,11 +169,77 @@ describe('receipt photos', () => {
 
     const imported = await createGroupFromImport(
       groupImportSchema.parse(exported),
+      canReadGroup,
     )
     const copy = await getGroupForExport(imported.id)
     const docs = copy?.expenses[0].documents ?? []
     expect(docs).toHaveLength(1)
     expect(isGroupDocumentUrl(docs[0].url, imported.id)).toBe(true)
     expect(__store.size).toBe(2)
+  })
+
+  describe('an import that names photos of another group', () => {
+    const secret = process.env.PIN_SECRET
+    beforeEach(() => {
+      process.env.PIN_SECRET = 'test-secret-that-is-long-enough-for-hmac'
+    })
+    afterEach(() => {
+      if (secret === undefined) delete process.env.PIN_SECRET
+      else process.env.PIN_SECRET = secret
+    })
+
+    /** A group with one photo, and an export made while it had no PIN. */
+    async function exportedGroup() {
+      const { group, form } = await setup()
+      await createExpense(
+        form([await upload(group.id, 'G'.repeat(21))]),
+        group.id,
+      )
+      const file = groupImportSchema.parse(
+        JSON.parse(JSON.stringify(await getGroupForExport(group.id))),
+      )
+      return { group, file }
+    }
+
+    async function importedPhotos(
+      file: Awaited<ReturnType<typeof exportedGroup>>['file'],
+    ) {
+      const { id } = await createGroupFromImport(file, canReadGroup)
+      const imported = await getGroupForExport(id)
+      expect(imported?.expenses).toHaveLength(1)
+      return imported!.expenses[0].documents.length
+    }
+
+    const addPin = async (group: Awaited<ReturnType<typeof setup>>['group']) =>
+      updateGroup(group.id, {
+        name: group.name,
+        currency: '€',
+        currencyCode: 'EUR',
+        defaultSplitMode: 'EVENLY',
+        fixedExpenseDateGroups: false,
+        newPin: '123456',
+        participants: group.participants.map(({ id, name }) => ({ id, name })),
+      })
+
+    it('leaves them out while the group is locked by a PIN', async () => {
+      const { group, file } = await exportedGroup()
+      await addPin(group)
+      expect(await importedPhotos(file)).toBe(0)
+      expect(__store.size).toBe(1)
+    })
+
+    it('copies them once the PIN was entered on this device', async () => {
+      const { group, file } = await exportedGroup()
+      await addPin(group)
+      await setUnlockCookie(group.id)
+      expect(mockCookies.size).toBe(1)
+      expect(await importedPhotos(file)).toBe(1)
+    })
+
+    it('leaves out those of a deleted group', async () => {
+      const { group, file } = await exportedGroup()
+      await softDeleteGroup(group.id)
+      expect(await importedPhotos(file)).toBe(0)
+    })
   })
 })

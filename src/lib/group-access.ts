@@ -55,6 +55,16 @@ export async function assertGroupUnlocked(groupId: string) {
   })
 }
 
+/**
+ * May this request see the group's photos? The rule of the photo route: the
+ * group exists, is not deleted, and has no PIN or is unlocked here.
+ */
+export async function canReadGroup(groupId: string): Promise<boolean> {
+  const group = await getRepository().getMeta(groupId)
+  if (!group || group.deletedAt) return false
+  return !group.pinHash || (await isGroupUnlocked(groupId, group.pinHash))
+}
+
 export async function setUnlockCookie(groupId: string) {
   const group = await getRepository().getMeta(groupId)
   if (!group?.pinHash) return

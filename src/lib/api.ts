@@ -510,7 +510,11 @@ export async function createGroup(groupFormValues: GroupFormValues) {
 }
 
 /** Create a new group from a Spliit JSON export (new IDs). */
-export async function createGroupFromImport(importValues: GroupImportValues) {
+export async function createGroupFromImport(
+  importValues: GroupImportValues,
+  /** May this request open the group? Photos are only copied out of those. */
+  canReadGroup: (groupId: string) => Promise<boolean>,
+) {
   const groupId = randomId()
   const participantIdMap = new Map<string, string>()
   const expenseIdMap = new Map<string, string>()
@@ -590,7 +594,9 @@ export async function createGroupFromImport(importValues: GroupImportValues) {
     }
   })
 
-  // Receipts from this app are copied into the new group's folder. Anything
+  // Receipts from this app are copied into the new group's folder, but only
+  // out of a group this request may open: a file can name the photos of any
+  // group, also of one that got a PIN after it was exported. Anything
   // else (old S3 links from upstream exports) cannot be shown under the CSP
   // and is dropped. Copies past the storage caps are dropped too: the
   // expenses matter more than their photos.
@@ -606,13 +612,20 @@ export async function createGroupFromImport(importValues: GroupImportValues) {
     : new Map<string, number>()
   let spaceLeft = receiptSpaceLeft(blobSizes, groupId)
   let documentBudget = MAX_IMPORTED_DOCUMENTS
+  const readable = new Map<string, boolean>()
   for (let index = 0; index < importValues.expenses.length; index++) {
     for (const document of importValues.expenses[index].documents ?? []) {
       if (documentBudget <= 0) break
       const source = parseDocumentUrl(document.url)
       const size =
         source && blobSizes.get(documentPathname(source.groupId, source.docId))
-      if (size == null || size > spaceLeft) continue
+      if (!source || size == null || size > spaceLeft) continue
+      let allowed = readable.get(source.groupId)
+      if (allowed === undefined) {
+        allowed = await canReadGroup(source.groupId)
+        readable.set(source.groupId, allowed)
+      }
+      if (!allowed) continue
       if (!(await reserveReceiptWrite(groupId))) {
         documentBudget = 0
         break

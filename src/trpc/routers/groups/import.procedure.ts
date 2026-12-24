@@ -3,7 +3,7 @@ import {
   createGroupFromSplitwiseCsv,
   createGroupFromTricountCsv,
 } from '@/lib/api'
-import { assertRateLimit } from '@/lib/group-access'
+import { assertRateLimit, canReadGroup } from '@/lib/group-access'
 import { groupImportSchema } from '@/lib/schemas'
 import { looksLikeSplitwiseCsv } from '@/lib/splitwise-import'
 import { looksLikeTricountCsv } from '@/lib/tricount-detect'
@@ -23,7 +23,7 @@ export const importGroupProcedure = baseProcedure
   .mutation(async ({ input: { groupImportValues } }) => {
     await assertRateLimit('import-group', IMPORT_LIMIT)
     try {
-      const group = await createGroupFromImport(groupImportValues)
+      const group = await createGroupFromImport(groupImportValues, canReadGroup)
       return { groupId: group.id, groupName: group.name }
     } catch (error) {
       throw new TRPCError({

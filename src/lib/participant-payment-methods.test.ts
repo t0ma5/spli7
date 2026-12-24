@@ -71,6 +71,7 @@ describe('participant payment methods', () => {
     expect(exported?.exportVersion).toBe(6)
     const imported = await createGroupFromImport(
       groupImportSchema.parse(JSON.parse(JSON.stringify(exported))),
+      async () => true,
     )
     expect(
       imported.participants.find((p) => p.name === 'Ada')?.paymentMethods,
