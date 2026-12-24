@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { getGroupIncludingDeleted } from '@/lib/api'
+import { addressForLimits } from '@/lib/client-address'
 import { getRepository } from '@/lib/db'
 import {
   issueUnlockToken,
@@ -75,7 +76,7 @@ export async function clientKeyFromRequest(): Promise<string> {
     h.get('x-real-ip') ||
     h.get('cf-connecting-ip') ||
     'unknown'
-  const data = new TextEncoder().encode(ip)
+  const data = new TextEncoder().encode(addressForLimits(ip))
   const digest = await crypto.subtle.digest('SHA-256', data)
   return Array.from(new Uint8Array(digest))
     .slice(0, 16)

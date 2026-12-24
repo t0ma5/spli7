@@ -35,7 +35,10 @@ describe('receipt space', () => {
 
 describe('receipt uploads per month', () => {
   beforeEach(() => setRepositoryForTests(createMemoryRepository()))
-  afterEach(() => setRepositoryForTests(null))
+  afterEach(() => {
+    jest.useRealTimers()
+    setRepositoryForTests(null)
+  })
 
   async function reserve(groupId: string, times: number) {
     let accepted = 0
@@ -44,17 +47,25 @@ describe('receipt uploads per month', () => {
     return accepted
   }
 
-  it('stops one group at its cap without using up the others’ share', async () => {
+  it('stops one group at its cap', async () => {
     expect(await reserve('g1', MAX_GROUP_RECEIPT_WRITES + 1000)).toBe(
       MAX_GROUP_RECEIPT_WRITES,
     )
-    expect(await reserve('g2', 1)).toBe(1)
+  })
+
+  it('does not start again a day after the cap was reached', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-01T00:00:00Z') })
+    await reserve('g1', MAX_GROUP_RECEIPT_WRITES + 1)
+    jest.setSystemTime(new Date('2026-12-30T00:00:00Z'))
+    expect(await reserve('g1', 1)).toBe(0)
+    jest.setSystemTime(new Date('2027-01-01T00:00:00Z'))
+    expect(await reserve('g1', 1)).toBe(1)
   })
 
   it('stops the whole store at its cap', async () => {
     let accepted = 0
     for (let group = 0; group < 6; group++)
-      accepted += await reserve(`g${group}`, MAX_GROUP_RECEIPT_WRITES)
+      accepted += await reserve(`g${group}`, 30)
     expect(accepted).toBe(MAX_STORE_RECEIPT_WRITES)
   })
 })

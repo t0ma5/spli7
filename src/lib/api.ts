@@ -18,7 +18,7 @@ import {
 import {
   copyDocumentToGroup,
   deleteDocumentBlobs,
-  deleteGroupDocuments,
+  deleteGroupsDocuments,
   documentPathname,
   documentsConfigured,
   isGroupDocumentUrl,
@@ -598,7 +598,9 @@ export async function createGroupFromImport(importValues: GroupImportValues) {
     importValues.expenses.some(({ documents }) =>
       documents?.some(({ url }) => parseDocumentUrl(url)),
     )
-  const blobSizes = hasReceipts
+  // Listing the store costs an operation, so it counts against the caps too.
+  const mayList = hasReceipts && (await reserveReceiptWrite(groupId))
+  const blobSizes = mayList
     ? await readBlobSizes().catch(() => new Map<string, number>())
     : new Map<string, number>()
   let spaceLeft = receiptSpaceLeft(blobSizes, groupId)
@@ -1071,16 +1073,13 @@ export async function cleanupExpiredGroups(now = new Date()) {
   const rows = await getRepository().listLifecycle()
   const inactiveBefore = monthsAgo(INACTIVITY_MONTHS, now).toISOString()
   let softDeleted = 0
-  let hardDeleted = 0
+  const purged: string[] = []
 
   for (const group of rows) {
     if (group.deletedAt) {
       if (isSoftDeleteExpired(group.deletedAt, now)) {
         await getRepository().delete(group.id)
-        await deleteGroupDocuments(group.id).catch((error) => {
-          console.error('cleanup: receipt delete failed', group.id, error)
-        })
-        hardDeleted += 1
+        purged.push(group.id)
       }
       continue
     }
@@ -1096,6 +1095,10 @@ export async function cleanupExpiredGroups(now = new Date()) {
     }
   }
 
+  await deleteGroupsDocuments(purged).catch((error) => {
+    console.error('cleanup: receipt delete failed', purged, error)
+  })
+
   const prunedPinAttempts = await getRepository().prunePinAttempts(
     now.getTime() - SOFT_DELETE_GRACE_DAYS * 24 * 60 * 60 * 1000,
   )
@@ -1103,7 +1106,7 @@ export async function cleanupExpiredGroups(now = new Date()) {
   return {
     scanned: rows.length,
     softDeleted,
-    hardDeleted,
+    hardDeleted: purged.length,
     prunedPinAttempts,
     inactivityMonths: INACTIVITY_MONTHS,
   }

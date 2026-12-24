@@ -1,3 +1,4 @@
+import { MAX_BATCH_CALLS } from '@/trpc/batch'
 import { createTRPCContext } from '@/trpc/init'
 import { appRouter } from '@/trpc/routers/_app'
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
@@ -9,6 +10,7 @@ const handler = (req: Request) =>
     endpoint: '/api/trpc',
     req,
     router: appRouter,
+    maxBatchSize: MAX_BATCH_CALLS,
     createContext: createTRPCContext,
   })
 

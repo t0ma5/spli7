@@ -6,6 +6,7 @@ import { httpBatchLink } from '@trpc/client'
 import { createTRPCReact } from '@trpc/react-query'
 import { useEffect, useState } from 'react'
 import superjson from 'superjson'
+import { MAX_BATCH_CALLS } from './batch'
 import {
   isPersistedQuery,
   makeQueryClient,
@@ -67,6 +68,7 @@ export function TRPCProvider(
         httpBatchLink({
           transformer: superjson,
           url: getUrl(),
+          maxItems: MAX_BATCH_CALLS,
           fetch(url, options) {
             return fetch(url, { ...options, credentials: 'include' })
           },
