@@ -2,6 +2,7 @@
 
 import { TagSelector } from '@/components/tag-selector'
 import { useToast } from '@/components/ui/use-toast'
+import { isDailyLimitAnswer } from '@/lib/daily-limits'
 import { ExpenseTagInput, resolveExpenseTagSelection } from '@/lib/tags'
 import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
@@ -26,7 +27,9 @@ export const ExpenseTagSelector = forwardRef<HTMLButtonElement, Props>(
     const { toast } = useToast()
     const t = useTranslations('Tags')
     const { mutateAsync } = trpc.groups.deleteTag.useMutation({
-      onError: () =>
+      // DailyLimitNotice says when a limit is the reason.
+      onError: (error) =>
+        !isDailyLimitAnswer(error) &&
         toast({ variant: 'destructive', description: t('deleteError') }),
     })
     return (

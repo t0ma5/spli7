@@ -1,5 +1,10 @@
 import { ExpenseChangedError, updateExpense } from '@/lib/api'
-import { assertGroupUnlocked } from '@/lib/group-access'
+import { saveRows } from '@/lib/daily-limits'
+import {
+  assertGroupUnlocked,
+  assertSaveLimit,
+  countPeople,
+} from '@/lib/group-access'
 import { expenseUpdateSchema } from '@/lib/schemas'
 import { baseProcedure } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
@@ -27,6 +32,9 @@ export const updateGroupExpenseProcedure = baseProcedure
       },
     }) => {
       await assertGroupUnlocked(groupId)
+      await assertSaveLimit(
+        saveRows(expenseFormValues, await countPeople(groupId)),
+      )
       const expense = await updateExpense(
         groupId,
         expenseId,

@@ -1,9 +1,5 @@
 import { verifyGroupPin } from '@/lib/api'
-import {
-  beginPinAttempt,
-  clearPinFailures,
-  setUnlockCookie,
-} from '@/lib/group-access'
+import { acceptPin, beginPinAttempt, setUnlockCookie } from '@/lib/group-access'
 import { baseProcedure } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -25,7 +21,7 @@ export const verifyGroupPinProcedure = baseProcedure
     if (!ok) {
       throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Incorrect PIN' })
     }
-    await clearPinFailures(groupId)
+    await acceptPin(groupId)
     await setUnlockCookie(groupId)
     return { ok: true as const }
   })

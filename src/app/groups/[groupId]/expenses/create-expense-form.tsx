@@ -1,6 +1,8 @@
 'use client'
+import { useDailyResetTime } from '@/components/daily-limit-notice'
 import { markSavedOffline } from '@/components/offline-sync'
 import { useToast } from '@/components/ui/use-toast'
+import { isDailyLimitAnswer, isSaveLimitAnswer } from '@/lib/daily-limits'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import {
   enqueueExpense,
@@ -54,6 +56,8 @@ export function CreateExpenseForm({
   const router = useRouter()
   const { toast } = useToast()
   const t = useTranslations('ExpenseForm')
+  const tLimit = useTranslations('DailyLimit')
+  const resetTime = useDailyResetTime()
 
   if (!group || !categories) return null
   if (fromExpenseId && fromExpenseLoading) return null
@@ -68,7 +72,7 @@ export function CreateExpenseForm({
       onSubmit={async (expenseFormValues, participantId) => {
         // Offline: keep the expense in IndexedDB under this id; OfflineSync
         // sends it later, and a duplicate id there means it already landed.
-        const queueOffline = async () => {
+        const queueOffline = async (message?: string) => {
           try {
             await enqueueExpense({
               groupId,
@@ -78,6 +82,11 @@ export function CreateExpenseForm({
             })
           } catch {
             return false
+          }
+          if (message !== undefined) {
+            toast({ title: message })
+            router.push(`/groups/${groupId}/expenses`)
+            return true
           }
           // The client router waits for the network before navigating, so
           // this is a full load from the service worker's cache; the toast
@@ -113,6 +122,25 @@ export function CreateExpenseForm({
             (await queueOffline())
           )
             return
+          // A daily limit is reached. The expense waits here like one made
+          // offline, and is sent once saving works again.
+          if (isDailyLimitAnswer(error)) {
+            const time = resetTime()
+            const own = isSaveLimitAnswer(error)
+            if (
+              isOfflineQueueSupported() &&
+              (await queueOffline(
+                tLimit(own ? 'savesQueued' : 'queued', { time }),
+              ))
+            )
+              return
+            toast({
+              title: tLimit('title'),
+              description: tLimit(own ? 'saves' : 'notSaved', { time }),
+              variant: 'destructive',
+            })
+            return
+          }
           // Keep the id, so that a retry cannot store the expense twice. The
           // server refuses a taken id; one that is not ours needs a new one.
           if (!mayBeSaved.current && isDuplicateExpenseError(error))

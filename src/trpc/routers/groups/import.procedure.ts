@@ -2,7 +2,9 @@ import {
   createGroupFromImport,
   createGroupFromSplitwiseCsv,
   createGroupFromTricountCsv,
+  ImportLimitError,
 } from '@/lib/api'
+import { IMPORTS_PER_HOUR } from '@/lib/daily-limits'
 import { assertRateLimit, canReadGroup } from '@/lib/group-access'
 import { groupImportSchema } from '@/lib/schemas'
 import { looksLikeSplitwiseCsv } from '@/lib/splitwise-import'
@@ -12,13 +14,18 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 // Imports write up to thousands of rows each.
-const IMPORT_LIMIT = { windowMs: 60 * 60 * 1000, maxRequests: 10 }
+const HOURLY = { windowMs: 60 * 60 * 1000, maxRequests: IMPORTS_PER_HOUR }
 
 /**
  * What is wrong with the file, as our own checks say it. Database and network
  * errors have classes of their own; their text is for the log only.
  */
 function importError(error: unknown, fallback: string) {
+  if (error instanceof ImportLimitError)
+    return new TRPCError({
+      code: 'SERVICE_UNAVAILABLE',
+      message: error.message,
+    })
   const ours = error instanceof Error && error.name === 'Error'
   if (!ours) console.error('import failed', error)
   return new TRPCError({
@@ -34,7 +41,7 @@ export const importGroupProcedure = baseProcedure
     }),
   )
   .mutation(async ({ input: { groupImportValues } }) => {
-    await assertRateLimit('import-group', IMPORT_LIMIT)
+    await assertRateLimit('import-group', HOURLY)
     try {
       const group = await createGroupFromImport(groupImportValues, canReadGroup)
       return { groupId: group.id, groupName: group.name }
@@ -51,7 +58,7 @@ export const importTricountProcedure = baseProcedure
     }),
   )
   .mutation(async ({ input: { csvText, targetCurrencyCode } }) => {
-    await assertRateLimit('import-group', IMPORT_LIMIT)
+    await assertRateLimit('import-group', HOURLY)
     try {
       if (!looksLikeTricountCsv(csvText)) {
         throw new Error('Invalid Tricount CSV format')
@@ -73,7 +80,7 @@ export const importSplitwiseProcedure = baseProcedure
     }),
   )
   .mutation(async ({ input: { csvText } }) => {
-    await assertRateLimit('import-group', IMPORT_LIMIT)
+    await assertRateLimit('import-group', HOURLY)
     try {
       if (!looksLikeSplitwiseCsv(csvText)) {
         throw new Error('Invalid Splitwise CSV format')

@@ -9,6 +9,7 @@
  * IndexedDB stores values with structured clone, so `expenseFormValues.
  * expenseDate` stays a Date.
  */
+import { isDailyLimitAnswer } from '@/lib/daily-limits'
 import type { ExpenseFormValues } from '@/lib/schemas'
 
 const DB_NAME = 'spli7-offline'
@@ -229,7 +230,8 @@ export function isAuthError(error: unknown): boolean {
 }
 
 export function classifyError(error: unknown): QueueErrorKind {
-  if (isNetworkError(error)) return 'network'
+  // Nothing can be saved before tomorrow: wait, as without a connection.
+  if (isNetworkError(error) || isDailyLimitAnswer(error)) return 'network'
   if (isAuthError(error)) return 'auth'
   return 'server'
 }

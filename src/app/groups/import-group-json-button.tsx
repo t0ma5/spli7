@@ -1,12 +1,14 @@
 'use client'
 
 import { saveRecentGroup } from '@/app/groups/recent-groups-helpers'
+import { useDailyResetTime } from '@/components/daily-limit-notice'
 import { Button } from '@/components/ui/button'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { isHourlyLimitAnswer, isImportLimitAnswer } from '@/lib/daily-limits'
 import { useMediaQuery } from '@/lib/hooks'
 import { groupImportSchema } from '@/lib/schemas'
 import { looksLikeSplitwiseCsv } from '@/lib/splitwise-import'
@@ -23,6 +25,8 @@ type Props = {
 
 export function ImportGroupJsonButton({ reload }: Props) {
   const t = useTranslations('Groups.ImportJSON')
+  const tLimit = useTranslations('DailyLimit')
+  const resetTime = useDailyResetTime()
   const isDesktop = useMediaQuery('(min-width: 640px)')
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -90,6 +94,14 @@ export function ImportGroupJsonButton({ reload }: Props) {
       setOpen(false)
       router.push(`/groups/${groupId}`)
     } catch (importError) {
+      if (isHourlyLimitAnswer(importError)) {
+        setError(tLimit('hourly'))
+        return
+      }
+      if (isImportLimitAnswer(importError)) {
+        setError(tLimit('imports', { time: resetTime() }))
+        return
+      }
       // The import procedures answer BAD_REQUEST with a message naming the
       // problem (row, currency, …); show it next to the generic text.
       const detail =

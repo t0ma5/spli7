@@ -1,5 +1,10 @@
 import { deleteExpense } from '@/lib/api'
-import { assertGroupUnlocked } from '@/lib/group-access'
+import { writeRows } from '@/lib/daily-limits'
+import {
+  assertGroupUnlocked,
+  assertSaveLimit,
+  countPeople,
+} from '@/lib/group-access'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
 
@@ -13,6 +18,7 @@ export const deleteGroupExpenseProcedure = baseProcedure
   )
   .mutation(async ({ input: { expenseId, groupId, participantId } }) => {
     await assertGroupUnlocked(groupId)
+    await assertSaveLimit(writeRows(await countPeople(groupId)))
     await deleteExpense(groupId, expenseId, participantId)
     return {}
   })

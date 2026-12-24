@@ -253,3 +253,49 @@ describe('balance ledger on the Turso schema', () => {
     expect(await getGroupBalances(group.id)).toEqual({})
   })
 })
+
+describe('counters', () => {
+  beforeEach(migrate)
+  afterEach(() => sqlite.close())
+  const day = 24 * 60 * 60 * 1000
+
+  it('count a day up to the limit, and write nothing past it', async () => {
+    const add = (amount: number, dayStart = day) =>
+      d1Repository.reserveDaily('rows', 'write', { dayStart, amount, max: 10 })
+    const stored = () =>
+      Number(
+        (
+          sqlite.prepare('SELECT fail_count AS n FROM pin_attempts').get() as {
+            n: number
+          }
+        ).n,
+      )
+    expect(await add(11)).toBe(false)
+    expect(await add(7)).toBe(true)
+    expect(await add(4)).toBe(false)
+    expect(stored()).toBe(7)
+    expect(await add(3)).toBe(true)
+    expect(await add(1)).toBe(false)
+    expect(await add(1, 2 * day)).toBe(true)
+    expect(stored()).toBe(1)
+  })
+
+  it('take back a right PIN, and the lock it started', async () => {
+    const limits = { windowMs: day, maxFailures: 2, lockMs: day }
+    const attempt = () => d1Repository.reservePinAttempt('g', '*', 5, limits)
+    await attempt()
+    expect((await attempt()).lockedUntil).not.toBeNull()
+    await d1Repository.releasePinAttempt('g', '*', 2)
+    expect(await d1Repository.getPinAttempt('g', '*')).toMatchObject({
+      failCount: 1,
+      lockedUntil: null,
+    })
+    // Past the limit it stays locked.
+    await attempt()
+    await attempt()
+    await d1Repository.releasePinAttempt('g', '*', 2)
+    expect(
+      (await d1Repository.getPinAttempt('g', '*'))?.lockedUntil,
+    ).not.toBeNull()
+  })
+})

@@ -1,5 +1,6 @@
 import { RecurringExpenseNotActiveError, stopRecurringExpense } from '@/lib/api'
-import { assertGroupUnlocked } from '@/lib/group-access'
+import { writeRows } from '@/lib/daily-limits'
+import { assertGroupUnlocked, assertSaveLimit } from '@/lib/group-access'
 import { baseProcedure } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -14,6 +15,7 @@ export const stopRecurringExpenseProcedure = baseProcedure
   )
   .mutation(async ({ input: { groupId, expenseId, participantId } }) => {
     await assertGroupUnlocked(groupId)
+    await assertSaveLimit(writeRows(0))
     try {
       return await stopRecurringExpense(groupId, expenseId, participantId)
     } catch (error) {

@@ -3,11 +3,14 @@ import {
   ParticipantsHaveExpensesError,
   updateGroup,
 } from '@/lib/api'
+import { writeRows } from '@/lib/daily-limits'
 import { getRepository } from '@/lib/db'
 import {
+  assertGroupEditLimit,
   assertGroupUnlocked,
   beginPinAttempt,
-  clearPinFailures,
+  countPeople,
+  forgetPinAttempts,
   setUnlockCookie,
 } from '@/lib/group-access'
 import { pinMatchesHash } from '@/lib/group-pin'
@@ -31,6 +34,11 @@ export const updateGroupProcedure = baseProcedure
       input: { groupId, groupFormValues, participantId, settingsKey },
     }) => {
       await assertGroupUnlocked(groupId)
+      await assertGroupEditLimit(
+        writeRows(
+          (await countPeople(groupId)) + groupFormValues.participants.length,
+        ),
+      )
       const changesPin = Boolean(
         groupFormValues.clearPin || groupFormValues.newPin,
       )
@@ -43,7 +51,7 @@ export const updateGroupProcedure = baseProcedure
               message: 'Current PIN required',
             })
           }
-          await beginPinAttempt(groupId)
+          await beginPinAttempt(groupId, true)
           const matches = await pinMatchesHash(
             groupFormValues.currentPin,
             groupId,
@@ -71,10 +79,10 @@ export const updateGroupProcedure = baseProcedure
         throw error
       }
       if (groupFormValues.newPin) {
-        await clearPinFailures(groupId)
+        await forgetPinAttempts(groupId)
         await setUnlockCookie(groupId)
       } else if (groupFormValues.clearPin) {
-        await clearPinFailures(groupId)
+        await forgetPinAttempts(groupId)
       }
     },
   )

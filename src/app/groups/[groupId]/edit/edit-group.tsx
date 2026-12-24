@@ -2,6 +2,7 @@
 
 import { GroupForm } from '@/components/group-form'
 import { useToast } from '@/components/ui/use-toast'
+import { isDailyLimitAnswer } from '@/lib/daily-limits'
 import { GROUP_CHANGED, groupSettingsKey } from '@/lib/group-settings-key'
 import { trpc } from '@/trpc/client'
 import type { AppRouterOutput } from '@/trpc/routers/_app'
@@ -67,6 +68,8 @@ export const EditGroup = () => {
           })
         } catch (error) {
           if (!isTRPCClientError(error) || error.data?.code !== 'CONFLICT') {
+            // DailyLimitNotice has said why.
+            if (isDailyLimitAnswer(error)) return
             const wrongPin =
               isTRPCClientError(error) &&
               (error.message === 'Incorrect PIN' ||

@@ -1,5 +1,6 @@
 import { deleteGroupTag, getGroupTags } from '@/lib/api'
-import { assertGroupUnlocked } from '@/lib/group-access'
+import { writeRows } from '@/lib/daily-limits'
+import { assertGroupEditLimit, assertGroupUnlocked } from '@/lib/group-access'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
 
@@ -19,6 +20,7 @@ export const deleteGroupTagProcedure = baseProcedure
   )
   .mutation(async ({ input: { groupId, tagId } }) => {
     await assertGroupUnlocked(groupId)
+    await assertGroupEditLimit(writeRows(0))
     await deleteGroupTag(groupId, tagId)
     return {}
   })

@@ -176,6 +176,24 @@ export interface GroupRepository {
     now: number,
     limits: { windowMs: number; maxFailures: number; lockMs: number },
   ): Promise<PinAttemptState>
+  /**
+   * Add `amount` to a count for the UTC day that starts at `dayStart`. False,
+   * and nothing written, when it would pass `max`.
+   */
+  reserveDaily(
+    scope: string,
+    key: string,
+    use: { dayStart: number; amount: number; max: number },
+  ): Promise<boolean>
+  /**
+   * Take back one try counted by reservePinAttempt: the PIN was right. Also
+   * ends a lock that this try started, when it was the last of `maxFailures`.
+   */
+  releasePinAttempt(
+    groupId: string,
+    clientKey: string,
+    maxFailures: number,
+  ): Promise<void>
   putPinAttempt(
     groupId: string,
     clientKey: string,

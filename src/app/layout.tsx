@@ -1,4 +1,5 @@
 import { ApplePwaSplash } from '@/app/apple-pwa-splash'
+import { DailyLimitNotice } from '@/components/daily-limit-notice'
 import { ProgressBar } from '@/components/progress-bar'
 import { ServiceWorkerRegistration } from '@/components/service-worker-registration'
 import { SiteHeader } from '@/components/site-header'
@@ -67,6 +68,7 @@ function Content({ children }: { children: React.ReactNode }) {
 
       <div className="pt-16 flex-1 flex flex-col">{children}</div>
 
+      <DailyLimitNotice />
       <Toaster />
     </TRPCProvider>
   )

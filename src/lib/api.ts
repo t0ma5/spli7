@@ -6,6 +6,13 @@ import {
   sumExpenseBalances,
 } from '@/lib/balance-ledger'
 import type { Balances } from '@/lib/balances'
+import {
+  expenseRows,
+  IMPORT_LIMIT,
+  RECURRING_ROWS_PER_DAY,
+  writeRows,
+} from '@/lib/daily-limits'
+import { reserveRows } from '@/lib/daily-quota'
 import { getRepository } from '@/lib/db'
 import { encodeActivityCursor, encodeExpenseCursor } from '@/lib/db/list-cursor'
 import {
@@ -510,6 +517,26 @@ export async function createGroup(groupFormValues: GroupFormValues) {
   return mapGroup(group)
 }
 
+/** The imports of all addresses together have used up their day. */
+export class ImportLimitError extends Error {
+  constructor() {
+    super(IMPORT_LIMIT)
+    this.name = 'ImportLimitError'
+  }
+}
+
+async function assertImportFits(
+  expenses: Expense[],
+  participants: unknown[],
+  activities: unknown[],
+) {
+  const rows = expenses.reduce(
+    (sum, expense) => sum + expenseRows(expense),
+    writeRows(participants.length) + 3 * activities.length,
+  )
+  if (!(await reserveRows('import', rows))) throw new ImportLimitError()
+}
+
 /** Create a new group from a Spliit JSON export (new IDs). */
 export async function createGroupFromImport(
   importValues: GroupImportValues,
@@ -594,6 +621,9 @@ export async function createGroupFromImport(
       recurringExpenseLink: null,
     }
   })
+
+  // Before any photo is copied.
+  await assertImportFits(expenses, participants, importValues.activities ?? [])
 
   // Receipts from this app are copied into the new group's folder, but only
   // out of a group this request may open: a file can name the photos of any
@@ -726,6 +756,7 @@ export async function createGroupFromTricountCsv(
     expense.groupId = groupId
   }
 
+  await assertImportFits(group.expenses, group.participants, [])
   await getRepository().create(group)
   return mapGroup(group)
 }
@@ -761,6 +792,7 @@ export async function createGroupFromSplitwiseCsv(csvText: string) {
     expense.groupId = groupId
   }
 
+  await assertImportFits(group.expenses, group.participants, [])
   await getRepository().create(group)
   return mapGroup(group)
 }
@@ -1179,7 +1211,19 @@ export async function materializeDueRecurringExpenses(groupId: string) {
   // would keep an abandoned group with a recurring expense alive forever.
   return withGroupWrite(
     groupId,
-    (fresh) => createRecurringExpensesForGroup(fresh),
+    async (fresh) => {
+      const before = fresh.expenses.length
+      if (!createRecurringExpensesForGroup(fresh)) return false
+      // Past the day's share the copies wait for the next day. One very large
+      // group still fits when nothing else was written.
+      const rows = fresh.expenses
+        .slice(before)
+        .reduce(
+          (sum, expense) => sum + expenseRows(expense),
+          writeRows(fresh.participants.length),
+        )
+      return reserveRows('recurring', Math.min(rows, RECURRING_ROWS_PER_DAY))
+    },
     { touchActivity: false, commit: (mutated) => mutated },
   )
 }

@@ -1602,6 +1602,43 @@ export const d1Repository: GroupRepository = {
     }
   },
 
+  async reserveDaily(scope, key, { dayStart, amount, max }) {
+    if (amount > max) return false
+    const db = await getD1()
+    // One statement, so writes at the same time cannot pass the limit together.
+    const row = await db
+      .prepare(
+        `INSERT INTO pin_attempts (group_id, client_key, fail_count, window_start, locked_until)
+         VALUES (?, ?, ?, ?, NULL)
+         ON CONFLICT(group_id, client_key) DO UPDATE SET
+           fail_count = CASE
+             WHEN pin_attempts.window_start = excluded.window_start
+               THEN pin_attempts.fail_count + excluded.fail_count
+             ELSE excluded.fail_count
+           END,
+           window_start = excluded.window_start
+         WHERE pin_attempts.window_start <> excluded.window_start
+            OR pin_attempts.fail_count + excluded.fail_count <= ?
+         RETURNING fail_count`,
+      )
+      .bind(scope, key, amount, dayStart, max)
+      .first<{ fail_count: number }>()
+    return row != null
+  },
+
+  async releasePinAttempt(groupId, clientKey, maxFailures) {
+    const db = await getD1()
+    await db
+      .prepare(
+        `UPDATE pin_attempts SET
+           fail_count = MAX(fail_count - 1, 0),
+           locked_until = CASE WHEN fail_count - 1 < ? THEN NULL ELSE locked_until END
+         WHERE group_id = ? AND client_key = ?`,
+      )
+      .bind(maxFailures, groupId, clientKey)
+      .run()
+  },
+
   async putPinAttempt(groupId, clientKey, state: PinAttemptState) {
     const db = await getD1()
     await db

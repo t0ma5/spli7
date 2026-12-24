@@ -3,6 +3,7 @@
 import { saveRecentGroup } from '@/app/groups/recent-groups-helpers'
 import { GroupForm } from '@/components/group-form'
 import { useToast } from '@/components/ui/use-toast'
+import { isDailyLimitAnswer, isHourlyLimitAnswer } from '@/lib/daily-limits'
 import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
@@ -27,6 +28,8 @@ export const CreateGroup = () => {
           } catch {
             // Storage unavailable, so nothing was stored either.
           }
+          // DailyLimitNotice has said why.
+          if (isDailyLimitAnswer(error) || isHourlyLimitAnswer(error)) return
           console.error(error)
           toast({ title: t('createFailed'), variant: 'destructive' })
           return

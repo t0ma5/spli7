@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { PIN_GROUP_LOCKED } from '@/lib/pin-attempt'
 import { trpc } from '@/trpc/client'
 import { TRPCClientError } from '@trpc/client'
 import { Loader2 } from 'lucide-react'
@@ -60,7 +61,11 @@ export function GroupPinGate({ groupId, hasPin, locked, children }: Props) {
                 code === 'UNAUTHORIZED'
                   ? t('incorrect')
                   : code === 'TOO_MANY_REQUESTS'
-                    ? t('tooManyAttempts')
+                    ? t(
+                        err instanceof Error && err.message === PIN_GROUP_LOCKED
+                          ? 'groupLocked'
+                          : 'tooManyAttempts',
+                      )
                     : code === 'BAD_REQUEST'
                       ? t('invalidFormat')
                       : t('unexpectedError'),

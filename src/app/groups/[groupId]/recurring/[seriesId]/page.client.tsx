@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/use-toast'
+import { isDailyLimitAnswer } from '@/lib/daily-limits'
 import { useActiveUser } from '@/lib/hooks'
 import {
   formatCurrency,
@@ -124,6 +125,8 @@ export function RecurringSeriesPageClient({ seriesId }: { seriesId: string }) {
                     participantId: activeUserId ?? undefined,
                   })
                 } catch (err) {
+                  // DailyLimitNotice has said why.
+                  if (isDailyLimitAnswer(err)) return
                   console.error(err)
                   toast({
                     title: t('Recurring.StopPopup.ErrorToast.title'),

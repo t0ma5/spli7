@@ -2,6 +2,15 @@ import 'server-only'
 
 import { getGroupIncludingDeleted } from '@/lib/api'
 import { addressForLimits } from '@/lib/client-address'
+import {
+  DATABASE_LIMIT,
+  GROUP_EDIT_LIMIT,
+  GROUP_EDITS_PER_DAY,
+  HOURLY_LIMIT,
+  SAVE_LIMIT,
+  SAVES_PER_DAY,
+} from '@/lib/daily-limits'
+import { reserveRows, reserveUse } from '@/lib/daily-quota'
 import { getRepository } from '@/lib/db'
 import {
   issueUnlockToken,
@@ -9,12 +18,14 @@ import {
   UNLOCK_MAX_AGE_SECONDS,
   verifyUnlockToken,
 } from '@/lib/group-access-token'
+import { PIN_GROUP_LOCKED } from '@/lib/pin-attempt'
 import { TRPCError } from '@trpc/server'
 import { cookies, headers } from 'next/headers'
 
-const PIN_WINDOW_MS = 15 * 60 * 1000
-const PIN_MAX_FAILURES = 8
-const PIN_LOCK_MS = 15 * 60 * 1000
+// Per address and group: 5 wrong PINs, then an hour's wait.
+const PIN_WINDOW_MS = 60 * 60 * 1000
+const PIN_MAX_FAILURES = 5
+const PIN_LOCK_MS = 60 * 60 * 1000
 
 export async function readUnlockCookie(
   groupId: string,
@@ -94,39 +105,51 @@ export async function clientKeyFromRequest(): Promise<string> {
     .join('')
 }
 
-// Across all addresses. The per-address limit alone does not stop an attacker
-// who rotates IPs (an IPv6 /64 is plenty). 200 guesses a day keeps a 6-digit
-// PIN out of reach; the cost is that a flood can block new unlocks of one
-// group for a day. Devices already unlocked keep their cookie.
+// Across all addresses, because an attacker can use many: 10 wrong PINs in a
+// day. Right ones are taken back, see acceptPin. The cost is that someone with
+// the link can keep new devices out for a day. Devices already unlocked are not
+// affected, and setting a new PIN on one of them lifts the lock.
 const PIN_GROUP_KEY = '*'
 const PIN_GROUP_WINDOW_MS = 24 * 60 * 60 * 1000
-const PIN_GROUP_MAX_ATTEMPTS = 200
+const PIN_GROUP_MAX_ATTEMPTS = 10
 const PIN_GROUP_LOCK_MS = 24 * 60 * 60 * 1000
 
-export async function beginPinAttempt(groupId: string) {
+/**
+ * Counts a try before the PIN is checked. A `member` is already in the group
+ * and only confirms the PIN to change it: the limit of the address is enough,
+ * and a lock of the group must not keep them from setting a new PIN.
+ */
+export async function beginPinAttempt(groupId: string, member = false) {
   const clientKey = await clientKeyFromRequest()
   const now = Date.now()
-  const [state, groupState] = await Promise.all([
-    getRepository().reservePinAttempt(groupId, clientKey, now, {
+  const refuse = (message: string) => {
+    throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message })
+  }
+  // The address first: one that is locked no longer counts for the group.
+  const state = await getRepository().reservePinAttempt(
+    groupId,
+    clientKey,
+    now,
+    {
       windowMs: PIN_WINDOW_MS,
       maxFailures: PIN_MAX_FAILURES,
       lockMs: PIN_LOCK_MS,
-    }),
-    getRepository().reservePinAttempt(groupId, PIN_GROUP_KEY, now, {
+    },
+  )
+  if (state.failCount > PIN_MAX_FAILURES)
+    refuse('Too many PIN attempts. Try again later.')
+  if (member) return
+  const groupState = await getRepository().reservePinAttempt(
+    groupId,
+    PIN_GROUP_KEY,
+    now,
+    {
       windowMs: PIN_GROUP_WINDOW_MS,
       maxFailures: PIN_GROUP_MAX_ATTEMPTS,
       lockMs: PIN_GROUP_LOCK_MS,
-    }),
-  ])
-  if (
-    state.failCount > PIN_MAX_FAILURES ||
-    groupState.failCount > PIN_GROUP_MAX_ATTEMPTS
-  ) {
-    throw new TRPCError({
-      code: 'TOO_MANY_REQUESTS',
-      message: 'Too many PIN attempts. Try again later.',
-    })
-  }
+    },
+  )
+  if (groupState.failCount > PIN_GROUP_MAX_ATTEMPTS) refuse(PIN_GROUP_LOCKED)
 }
 
 /**
@@ -137,6 +160,7 @@ export async function assertRateLimit(
   scope: 'create-group' | 'import-group' | 'upload-document',
   limits: { windowMs: number; maxRequests: number },
 ) {
+  // Answers with HOURLY_LIMIT, which the browser shows translated.
   const clientKey = await clientKeyFromRequest()
   const state = await getRepository().reservePinAttempt(
     `rate-limit-${scope}`,
@@ -151,12 +175,73 @@ export async function assertRateLimit(
   if (state.failCount > limits.maxRequests) {
     throw new TRPCError({
       code: 'TOO_MANY_REQUESTS',
-      message: 'Too many requests. Try again later.',
+      message: HOURLY_LIMIT,
     })
   }
 }
 
-export async function clearPinFailures(groupId: string) {
+/**
+ * Limits for a UTC day: one per address, and one for the rows all addresses
+ * write together. Call them after the group's PIN was checked.
+ */
+async function assertDailyLimit(
+  scope: string,
+  max: number,
+  rows: number,
+  message: string,
+) {
+  // The address first: one that is refused uses up nothing of the others.
+  if (!(await reserveUse(scope, await clientKeyFromRequest(), max))) {
+    throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message })
+  }
+  await assertRowsLeft(rows)
+}
+
+/** For writes that only have an hourly limit per address. */
+export async function assertRowsLeft(rows: number) {
+  if (await reserveRows('write', rows)) return
+  console.error('daily share of rows used up')
+  throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: DATABASE_LIMIT })
+}
+
+/** For saving, editing and deleting expenses. */
+export const assertSaveLimit = (rows: number) =>
+  assertDailyLimit('daily-saves', SAVES_PER_DAY, rows, SAVE_LIMIT)
+
+/** For changes to the group itself, its tags included. */
+export const assertGroupEditLimit = (rows: number) =>
+  assertDailyLimit(
+    'daily-group-edits',
+    GROUP_EDITS_PER_DAY,
+    rows,
+    GROUP_EDIT_LIMIT,
+  )
+
+export async function countPeople(groupId: string): Promise<number> {
+  return (await getRepository().getMeta(groupId))?.participants.length ?? 0
+}
+
+/** The PIN was right: this try does not count against the group. */
+export async function acceptPin(groupId: string) {
+  await clearPinFailures(groupId)
+  await getRepository().releasePinAttempt(
+    groupId,
+    PIN_GROUP_KEY,
+    PIN_GROUP_MAX_ATTEMPTS,
+  )
+}
+
+/** The group has another PIN or none now: guesses at the old one are void. */
+export async function forgetPinAttempts(groupId: string) {
+  await clearPinFailures(groupId)
+  await getRepository().putPinAttempt(groupId, PIN_GROUP_KEY, {
+    failCount: 0,
+    windowStart: Date.now(),
+    lockedUntil: null,
+  })
+}
+
+async function clearPinFailures(groupId: string) {
   const clientKey = await clientKeyFromRequest()
   await getRepository().putPinAttempt(groupId, clientKey, {
     failCount: 0,
