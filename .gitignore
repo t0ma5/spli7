@@ -50,16 +50,12 @@ desktop.ini
 
 .tools/
 
-tmp396/
-
 # Agent files stay local: instructions, skills, rules, audits, worktrees
 .cursor/
 .claude/
 AGENTS.md
 CLAUDE.md
 CLAUDE_*.md
-
-tmp-pages-bind/
 
 # Local database dumps (scripts/backup-db.mjs)
 /backups/

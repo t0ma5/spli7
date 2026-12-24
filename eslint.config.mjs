@@ -11,8 +11,6 @@ const eslintConfig = defineConfig([
     'next-env.d.ts',
     '.open-next/**',
     '.claude/**',
-    'tmp396/**',
-    'tmp-pages-bind/**',
     'migrations/**',
   ]),
   {

@@ -36,8 +36,7 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules",
-    "tmp396"
+    "node_modules"
   ],
   "ts-node": {
     "require": [
