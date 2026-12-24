@@ -66,8 +66,17 @@ export const EditGroup = () => {
             settingsKey: await groupSettingsKey(base),
           })
         } catch (error) {
-          if (!isTRPCClientError(error) || error.data?.code !== 'CONFLICT')
-            throw error
+          if (!isTRPCClientError(error) || error.data?.code !== 'CONFLICT') {
+            const wrongPin =
+              isTRPCClientError(error) &&
+              (error.message === 'Incorrect PIN' ||
+                error.message === 'Current PIN required')
+            toast({
+              title: t(wrongPin ? 'wrongPin' : 'saveFailed'),
+              variant: 'destructive',
+            })
+            return
+          }
           if (error.message === GROUP_CHANGED) {
             await reopen()
             toast({ description: t('changed'), variant: 'destructive' })
@@ -94,8 +103,9 @@ export const EditGroup = () => {
           return
         }
         await utils.groups.invalidate()
-        // New people have their ids now; a second save must send them.
-        await reopen()
+        // New people have their ids now; a second save must send them. Should
+        // this fail, the API refuses that save and the form reloads then.
+        await reopen().catch(() => {})
       }}
       onDelete={async () => {
         if (!confirm(t('deleteConfirm'))) return

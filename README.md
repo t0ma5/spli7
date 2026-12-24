@@ -26,7 +26,7 @@ Legend: 🟢 from original [Spliit](https://github.com/spliit-app/spliit) · �
 - [x] 🟢 Export a group to JSON or CSV
 - [x] 🔴 Import a group from a Spliit JSON export (creates a **new** group with remapped IDs)
 - [x] 🔴 Import a group from a **Tricount** GDPR CSV or **Splitwise** CSV export (participants + expenses)
-- [x] 🔴 Notes + activity history + **document links** in JSON export/import (`exportVersion: 3`)
+- [x] 🔴 Notes + activity history + **document links** in JSON export/import (`exportVersion: 6`)
 - [x] 🔴 Copy an existing expense into a new draft
 - [x] 🔴 Math expressions in the amount field
 - [x] 🔴 Even-split cent remainder (no missing cents)
@@ -152,7 +152,7 @@ Ideas below track community demand from [Spliit Cloud’s roadmap](https://githu
 | **Even-split cents**                         | Integer remainder allocation so balances don’t drop a cent.                                                                                              | Upstream [#374](https://github.com/spliit-app/spliit/issues/374) / [#427](https://github.com/spliit-app/spliit/pull/427); tracked by Spliit Cloud                     |
 | **Share QR**                                 | QR in the share popover.                                                                                                                                 | Upstream [#500](https://github.com/spliit-app/spliit/pull/500); on Spliit Cloud roadmap                                                                               |
 | **Optional group PIN**                       | 6–8 digits for new PINs; HTTP-only unlock cookie; PBKDF2 hash; rate limited.                                                                             | Upstream [#373](https://github.com/spliit-app/spliit/issues/373); on Spliit Cloud roadmap                                                                             |
-| **Notes + history + document links in JSON** | Export/import round-trips expense notes, group information, activity history, and document **URLs** (`exportVersion: 3`).                                | Follow-up to upstream [#546](https://github.com/spliit-app/spliit/pull/546); expense notes also in [#165](https://github.com/spliit-app/spliit/pull/165)              |
+| **Notes + history + document links in JSON** | Export/import round-trips expense notes, group information, activity history, and document **URLs** (`exportVersion: 6`).                                | Follow-up to upstream [#546](https://github.com/spliit-app/spliit/pull/546); expense notes also in [#165](https://github.com/spliit-app/spliit/pull/165)              |
 | **Soft-delete + inactivity expiry**          | Manual soft-delete with 30-day restore; auto soft-delete after 24 months without activity; cron hard-deletes after grace.                                | Inspired by [anon-spliit](https://github.com/sora-grayscale/anon-spliit) deletion/auto-delete work and upstream [#420](https://github.com/spliit-app/spliit/pull/420) |
 | **Local-today expense date**                 | New/duplicate/reimburse defaults use the local calendar day at UTC midnight, so the date input is not tomorrow (west of UTC) or yesterday (east of UTC). | Upstream [#629](https://github.com/spliit-app/spliit/pull/629)                                                                                                        |
 | **Field-array form errors**                  | `FormMessage` reads `error.root.message` so split-mode refinements (percent/amount sums) never render the string `undefined`.                            | Upstream [#608](https://github.com/spliit-app/spliit/pull/608)                                                                                                        |
@@ -185,6 +185,8 @@ Ideas below track community demand from [Spliit Cloud’s roadmap](https://githu
 | **Stale group settings are refused** | The settings form sends a fingerprint of the group it was opened with (`src/lib/group-settings-key.ts`). If someone else changed the name, currency or people since, nothing is saved, and the form reloads with a message. New expenses do not count as a change. | This fork |
 | **By-amount split keeps its proportions** | Editing an expense that was split by amount: another payer leaves the amounts alone, another total scales them (70/30 of 100 becomes 84/36 of 120). With other people ticked the parts are equal again. | This fork |
 | **Thousands separators in amounts** | `1,250` and `1.250` are read as 1250, and `1,250.50` as 1250.50, also inside formulas. In currencies with three decimals (KWD, BHD) `1.250` stays one and a quarter. | This fork |
+| **Two people editing one expense**           | The expense comes with a fingerprint that the form sends back (`src/lib/expense-key.ts`). If someone else changed the expense in the meantime, nothing is saved and the form reloads with a message. | This fork |
+| **Refused queued expenses wait**             | An offline expense the server refuses is tried again after 5 minutes, then after twice as long each time, up to a day. An HTML error page in place of the API counts as "no connection", so new expenses are kept on the device. | This fork |
 | **Zod 4 + resolvers 5**                      | zod 4.6.7+ (past GHSA-mrhx-c7xc-m3w5) and @hookform/resolvers 5; translated error keys kept; import caps paidBy at 100 and paidFor at 500 per expense. | Upstream [#589](https://github.com/spliit-app/spliit/pull/589) (zod and resolver parts only)                                                                         |
 | **Recurring tab**                            | Lists active recurring series (soonest next date first); a series page shows its history, Edit opens the latest occurrence, Stop ends the series and keeps every occurrence. Series id in `expenses.recurring_series_id` (migration `0007`, backfilled). | Upstream [#700](https://github.com/spliit-app/spliit/pull/700)                                                                        |
 | **Expense tags**                             | Group-owned tags (max 10 per expense, 50 characters, reused by case-insensitive name), filter beside search (tags OR "Untagged", AND the text), search matches tag names, spending-by-tag card with drill-down, copied to recurring occurrences, in JSON (`exportVersion: 5`) and CSV exports and backups. | Upstream [#711](https://github.com/spliit-app/spliit/pull/711)                                                                        |
@@ -223,7 +225,7 @@ Shared behavior:
 
 - Restores participants, expenses (including **multiple payers** when present), split modes, amounts, dates, **notes**, group **information**, and **activity history** (when present in the file).
 - Categories: match by `id` when present; otherwise by `name` / `grouping` against the seeded list (many exports omit `id`).
-- Newer exports include `exportVersion: 3`, expense `id`s (needed to re-link history), and expense **document links** (`url` / dimensions — not file bytes).
+- Current exports have `exportVersion: 6` and include expense `id`s (needed to re-link history), and expense **document links** (`url` / dimensions — not file bytes).
 - Document URLs round-trip for migration between Spliit forks; binaries are not embedded, and links may 404 if the original storage expires. Recurring-expense links are still not restored.
 
 ### Tricount CSV
@@ -274,7 +276,7 @@ npm run db:migrate:local
 
 GitHub and Vercel are **not** linked by default. Treat them as two separate actions:
 
-1. **GitHub** — `git push` updates the repo. CI (push) only runs types/lint/format/tests.
+1. **GitHub** — `git push` updates the repo. CI (types, lint, format, tests) only runs when started by hand on GitHub.
 2. **Vercel** — `npx vercel --prod` updates project **spli7**. Use `npm run deploy`: it runs the type check, lint and tests first (`npm run check`) and stops if one fails.
 
 Requires **Node.js 22+**.

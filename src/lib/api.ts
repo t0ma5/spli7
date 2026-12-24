@@ -27,6 +27,7 @@ import {
   receiptSpaceLeft,
   reserveReceiptWrite,
 } from '@/lib/documents'
+import { EXPENSE_CHANGED, expenseKey } from '@/lib/expense-key'
 import {
   INACTIVITY_MONTHS,
   isInactive,
@@ -858,16 +859,31 @@ export async function getGroups(groupIds: string[]) {
   )
 }
 
+/** The expense is not the one the form was opened with. */
+export class ExpenseChangedError extends Error {
+  constructor() {
+    super(EXPENSE_CHANGED)
+  }
+}
+
 export async function updateExpense(
   groupId: string,
   expenseId: string,
   expenseFormValues: ExpenseFormValues,
   participantId?: string,
+  /** Fingerprint of the expense the form was opened with. */
+  loadedKey?: string,
 ) {
   let droppedDocumentUrls: string[] = []
   const result = await withExpenseWrite(groupId, async (meta) => {
     const existingExpense = await getRepository().getExpense(groupId, expenseId)
     if (!existingExpense) throw new Error(`Invalid expense ID: ${expenseId}`)
+    if (
+      loadedKey !== undefined &&
+      loadedKey !== (await expenseKey(existingExpense))
+    ) {
+      throw new ExpenseChangedError()
+    }
     // An imported expense may be older than the form allows. It stays
     // editable as long as its date is left alone.
     if (
@@ -1467,6 +1483,8 @@ export async function getExpense(groupId: string, expenseId: string) {
   const paidBy = getExpensePaidBy(expense)
   return {
     ...expense,
+    /** See expenseKey: the form sends it back when it saves. */
+    key: await expenseKey(expense),
     expenseDate: toDate(expense.expenseDate),
     createdAt: toDate(expense.createdAt),
     conversionRate: expense.conversionRate,

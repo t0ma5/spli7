@@ -192,7 +192,10 @@
       "delete": "Delete group",
       "deleteConfirm": "Soft-delete this group? You can restore it within 30 days.",
       "deleted": "Group scheduled for deletion",
-      "changed": "Someone else changed this group in the meantime, so nothing was saved. The form now shows the latest version: make your change again."
+      "changed": "Someone else changed this group in the meantime, so nothing was saved. The form now shows the latest version: make your change again.",
+      "saveFailed": "Could not save the group. Check your connection and try again.",
+      "createFailed": "Could not create the group. Check your connection and try again.",
+      "wrongPin": "The current PIN is missing or wrong. Nothing was saved."
     },
     "GroupSettings": {
       "title": "Group settings",
@@ -349,7 +352,8 @@
     "copy": "Copy",
     "reimbursement": "Reimbursement",
     "saveFailed": "Could not save the expense. Check your connection and try again.",
-    "deleteFailed": "Could not delete the expense. Check your connection and try again."
+    "deleteFailed": "Could not delete the expense. Check your connection and try again.",
+    "changed": "Someone else changed this expense in the meantime, so nothing was saved. The form now shows the latest version: make your change again."
   },
   "ExpenseDocumentsInput": {
     "add": "Add receipt photo",
@@ -855,5 +859,16 @@
       "qrHelp": "",
       "copyHelp": "Open Revolut, find this user and enter the amount."
     }
+  },
+  "Accessibility": {
+    "menu": "Menu",
+    "theme": "Change theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "close": "Close",
+    "previous": "Previous",
+    "next": "Next",
+    "reorder": "Move {name}"
   }
 }

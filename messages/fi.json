@@ -135,7 +135,10 @@
       "delete": "Delete group",
       "deleteConfirm": "Soft-delete this group? You can restore it within 30 days.",
       "deleted": "Group scheduled for deletion",
-      "changed": "Joku muu muokkasi ryhmää sillä välin, joten mitään ei tallennettu. Lomake näyttää nyt uusimman version: tee muutoksesi uudelleen."
+      "changed": "Joku muu muokkasi ryhmää sillä välin, joten mitään ei tallennettu. Lomake näyttää nyt uusimman version: tee muutoksesi uudelleen.",
+      "saveFailed": "Ryhmän tallennus epäonnistui. Tarkista yhteys ja yritä uudelleen.",
+      "createFailed": "Ryhmän luonti epäonnistui. Tarkista yhteys ja yritä uudelleen.",
+      "wrongPin": "Nykyinen PIN-koodi puuttuu tai on väärä. Mitään ei tallennettu."
     },
     "PinField": {
       "title": "Group PIN",
@@ -232,7 +235,8 @@
     "cancel": "Peruuta",
     "reimbursement": "Velanmaksu",
     "saveFailed": "Kulun tallentaminen epäonnistui. Tarkista yhteys ja yritä uudelleen.",
-    "deleteFailed": "Kulun poistaminen epäonnistui. Tarkista yhteys ja yritä uudelleen."
+    "deleteFailed": "Kulun poistaminen epäonnistui. Tarkista yhteys ja yritä uudelleen.",
+    "changed": "Joku muu muokkasi tätä kulua sillä välin, joten mitään ei tallennettu. Lomake näyttää nyt uusimman version: tee muutoksesi uudelleen."
   },
   "ExpenseDocumentsInput": {
     "add": "Lisää kuitin kuva",
@@ -510,5 +514,16 @@
       "qrHelp": "",
       "copyHelp": "Avaa Revolut, etsi käyttäjä ja syötä summa."
     }
+  },
+  "Accessibility": {
+    "menu": "Valikko",
+    "theme": "Vaihda teema",
+    "themeLight": "Vaalea",
+    "themeDark": "Tumma",
+    "themeSystem": "Järjestelmä",
+    "close": "Sulje",
+    "previous": "Edellinen",
+    "next": "Seuraava",
+    "reorder": "Siirrä: {name}"
   }
 }

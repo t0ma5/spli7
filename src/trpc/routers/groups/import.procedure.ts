@@ -14,6 +14,19 @@ import { z } from 'zod'
 // Imports write up to thousands of rows each.
 const IMPORT_LIMIT = { windowMs: 60 * 60 * 1000, maxRequests: 10 }
 
+/**
+ * What is wrong with the file, as our own checks say it. Database and network
+ * errors have classes of their own; their text is for the log only.
+ */
+function importError(error: unknown, fallback: string) {
+  const ours = error instanceof Error && error.name === 'Error'
+  if (!ours) console.error('import failed', error)
+  return new TRPCError({
+    code: 'BAD_REQUEST',
+    message: ours ? error.message : fallback,
+  })
+}
+
 export const importGroupProcedure = baseProcedure
   .input(
     z.object({
@@ -26,11 +39,7 @@ export const importGroupProcedure = baseProcedure
       const group = await createGroupFromImport(groupImportValues, canReadGroup)
       return { groupId: group.id, groupName: group.name }
     } catch (error) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message:
-          error instanceof Error ? error.message : 'Failed to import group',
-      })
+      throw importError(error, 'Failed to import group')
     }
   })
 
@@ -53,13 +62,7 @@ export const importTricountProcedure = baseProcedure
       )
       return { groupId: group.id, groupName: group.name }
     } catch (error) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Failed to import Tricount group',
-      })
+      throw importError(error, 'Failed to import Tricount group')
     }
   })
 
@@ -78,12 +81,6 @@ export const importSplitwiseProcedure = baseProcedure
       const group = await createGroupFromSplitwiseCsv(csvText)
       return { groupId: group.id, groupName: group.name }
     } catch (error) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Failed to import Splitwise group',
-      })
+      throw importError(error, 'Failed to import Splitwise group')
     }
   })
